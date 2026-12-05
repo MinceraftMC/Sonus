@@ -18,40 +18,29 @@ public final class AudioSpatialToStereoUtil {
             short[] audio, Vec3d srcPos, RotatedVec3d listenerPos,
             short[] dstLeftAudio, short[] dstRightAudio
     ) {
-        float yaw = listenerPos.getYaw();
-        float pitch = listenerPos.getPitch();
-
         double diffX = srcPos.getX() - listenerPos.getX();
         double diffY = srcPos.getY() - listenerPos.getY();
         double diffZ = srcPos.getZ() - listenerPos.getZ();
 
-        // rotate around y
-        double cosYaw = Math.cos(yaw * -DEG_TO_RAD);
-        double sinYaw = Math.sin(pitch * -DEG_TO_RAD);
-        double lx = cosYaw * diffX - sinYaw * diffZ;
-        double zz = sinYaw * diffX + cosYaw * diffZ;
-
-        // rotate around x
-        double cosPitch = Math.cos(pitch * -DEG_TO_RAD);
-        double sinPitch = Math.sin(pitch * -DEG_TO_RAD);
-        double ly = cosPitch * diffY - sinPitch * zz;
-        double lz = sinPitch * diffY + cosPitch * zz;
+        // rotate
+        double yaw = listenerPos.getYaw() * DEG_TO_RAD;
+        double cosYaw = Math.cos(yaw);
+        double sinYaw = Math.sin(yaw);
+        double right = -cosYaw * diffX - sinYaw * diffZ;
+        double forward = -sinYaw * diffX + cosYaw * diffZ;
+        double horizontal = Math.sqrt(right * right + forward * forward);
 
         // distance attenuation
-        double distance = Math.sqrt(lx * lx + ly * ly + lz * lz);
+        double distance = Math.sqrt(diffX * diffX + diffY * diffY + diffZ * diffZ);
         double refDist = 1;
         double linearRolloff = 1;
         double distanceGain = refDist / (refDist + linearRolloff * Math.max(0, distance - refDist));
 
-        // panning
-        double pan = Math.atan2(lx, lz) / (Math.PI / 2);
+        // panning: right = +1, left = -1, in front of the listener = 0
+        double pan = horizontal < 1e-6d ? 0 : Math.clamp(right / horizontal, -1, 1);
         double angle = (pan + 1) * (Math.PI / 4);
-        double leftGain = Math.abs(Math.cos(angle));
-        double rightGain = Math.abs(Math.sin(angle));
-
-        // calculate final gain
-        leftGain *= distanceGain;
-        rightGain *= distanceGain;
+        double leftGain = Math.cos(angle) * distanceGain;
+        double rightGain = Math.sin(angle) * distanceGain;
 
         // apply left/right gain
         for (int i = 0, len = audio.length; i < len; ++i) {
