@@ -640,6 +640,7 @@ public final class SonusPlayer implements ISonusPlayer, CommandSender, AutoClose
         return this.platform.renderPlainComponent(component, locale);
     }
 
+    @Override
     public void clearStates() {
         this.perPlayerStates.clear();
     }

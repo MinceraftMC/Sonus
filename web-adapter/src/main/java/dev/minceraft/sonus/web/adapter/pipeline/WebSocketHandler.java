@@ -38,6 +38,8 @@ public class WebSocketHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
-        this.connection.getWebSocketHandler().handleDisconnect();
+        if (!this.connection.isDiscarded()) {
+            this.connection.getWebSocketHandler().handleDisconnect();
+        }
     }
 }

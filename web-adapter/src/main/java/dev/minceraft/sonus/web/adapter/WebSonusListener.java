@@ -27,10 +27,22 @@ public class WebSonusListener implements ISonusServiceEvents {
 
     @Override
     public void onPlayerSwitchBackend(UUID playerId) {
-        WebSocketConnection connection = this.adapter.getSessions().getConnection(playerId);
-        if (connection != null) {
-            connection.sendConnected();
+        ISonusPlayer player = this.adapter.getService().getPlayerManager().getPlayer(playerId);
+        if (player == null) {
+            return;
         }
+        player.clearStates(); // discard old states
+
+        WebSessionManager sessions = this.adapter.getSessions();
+        WebSocketConnection connection = sessions.getConnection(playerId);
+        if (connection != null) {
+            // resync
+            player.handleConnect();
+            connection.sendConnected();
+            sessions.sendPlayerStates(connection);
+        }
+
+        sessions.removeUnreceivableState(player);
     }
 
     @Override
@@ -60,6 +72,23 @@ public class WebSonusListener implements ISonusServiceEvents {
                 new StateRemovePacket(previousNick));
 
         this.onPlayerStateUpdate(player, true);
+    }
+
+    @Override
+    public void onPrimaryRoomJoined(ISonusPlayer player, IRoom room) {
+        WebSocketConnection connection = this.adapter.getSessions().getConnection(player.getUniqueId());
+        if (connection == null) {
+            return;
+        }
+
+        // send states of all pre-existing members to the joining player; this is needed
+        // for members on other backends, which the joining player never received a state for
+        for (ISonusPlayer member : room.getMembers()) {
+            if (member == player || !member.isVoiceActive() || !player.canReceive(member)) {
+                continue;
+            }
+            connection.sendPacket(new StateUpdatePacket(SonusWebPlayerState.fromState(member, player)));
+        }
     }
 
     @Override

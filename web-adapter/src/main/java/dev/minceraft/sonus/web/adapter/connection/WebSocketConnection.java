@@ -29,6 +29,7 @@ public class WebSocketConnection implements AutoCloseable {
 
     private final WebSocketPacketHandler packetHandler = new WebSocketPacketHandler(this);
     private int version = -1;
+    private boolean discarded;
 
     private final Set<UUID> voiceActivity = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Float> categoryVolumeMap = new ConcurrentHashMap<>();
@@ -91,6 +92,14 @@ public class WebSocketConnection implements AutoCloseable {
 
     public void setVersion(int version) {
         this.version = version;
+    }
+
+    public void markDiscarded() {
+        this.discarded = true;
+    }
+
+    public boolean isDiscarded() {
+        return this.discarded;
     }
 
     public WebAdapter getAdapter() {

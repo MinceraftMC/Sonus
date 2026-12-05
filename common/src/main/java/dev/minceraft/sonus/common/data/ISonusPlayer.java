@@ -133,6 +133,9 @@ public interface ISonusPlayer extends IAudioSource {
 
     boolean canReceive(ISonusPlayer target);
 
+    default void clearStates() {
+    }
+
     Locale getLocale();
 
     Component renderComponent(Component component, Locale locale);

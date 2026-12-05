@@ -9,6 +9,7 @@ import dev.minceraft.sonus.web.protocol.model.SonusWebPlayerState;
 import dev.minceraft.sonus.web.protocol.model.SonusWebRoom;
 import dev.minceraft.sonus.web.protocol.packets.clientbound.RoomAddPacket;
 import dev.minceraft.sonus.web.protocol.packets.clientbound.RtcConnectPacket;
+import dev.minceraft.sonus.web.protocol.packets.clientbound.StateRemovePacket;
 import dev.minceraft.sonus.web.protocol.packets.clientbound.StateUpdatePacket;
 import org.jspecify.annotations.Nullable;
 
@@ -41,6 +42,17 @@ public class WebSessionManager {
         player.updateState();
 
         // initialize all player states
+        this.sendPlayerStates(connection);
+
+        // inform the player that they are fully connected
+        connection.sendConnected();
+
+        // tell them to start building rtc connection
+        connection.sendPacket(RtcConnectPacket.INSTANCE);
+    }
+
+    public void sendPlayerStates(WebSocketConnection connection) {
+        ISonusPlayer player = connection.getPlayer();
         for (ISonusPlayer target : this.adapter.getService().getPlayerManager().getPlayers()) {
             // build state update of target if player can see target
             if (target.isVoiceActive() && player.canReceive(target)) {
@@ -49,12 +61,18 @@ public class WebSessionManager {
                 connection.sendPacket(packet);
             }
         }
+    }
 
-        // inform the player that they are fully connected
-        connection.sendConnected();
-
-        // tell them to start building rtc connection
-        connection.sendPacket(RtcConnectPacket.INSTANCE);
+    public void removeUnreceivableState(ISonusPlayer source) {
+        for (WebSocketConnection conn : this.connections.values()) {
+            ISonusPlayer viewer = conn.getPlayer();
+            if (viewer == source || !viewer.isVoiceActive()) {
+                continue;
+            }
+            if (!viewer.canReceive(source)) {
+                conn.sendPacket(new StateRemovePacket(source.getUniqueId(viewer)));
+            }
+        }
     }
 
     public void broadcast(AbstractWebPacket<?> packet) {
@@ -125,7 +143,23 @@ public class WebSessionManager {
     }
 
     public void addConnection(WebSocketConnection connection) {
-        this.connections.put(connection.getPlayer().getUniqueId(), connection);
+        WebSocketConnection previous = this.connections.put(connection.getPlayer().getUniqueId(), connection);
+        if (previous != null && previous != connection) {
+            try (previous) {
+                previous.markDiscarded();
+                this.adapter.getWebRtc().removePeer(connection.getPlayer().getUniqueId());
+            }
+        }
+    }
+
+    public @Nullable WebSocketConnection detachConnection(UUID playerId) {
+        try (WebSocketConnection connection = this.connections.remove(playerId)) {
+            if (connection != null) {
+                connection.markDiscarded();
+            }
+            this.adapter.getWebRtc().removePeer(playerId);
+            return connection;
+        }
     }
 
     public @Nullable WebSocketConnection getConnection(UUID playerId) {

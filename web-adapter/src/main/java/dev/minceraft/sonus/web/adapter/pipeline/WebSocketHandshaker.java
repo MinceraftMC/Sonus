@@ -2,6 +2,7 @@ package dev.minceraft.sonus.web.adapter.pipeline;
 
 import dev.minceraft.sonus.common.data.ISonusPlayer;
 import dev.minceraft.sonus.web.adapter.WebAdapter;
+import dev.minceraft.sonus.web.adapter.WebSessionManager;
 import dev.minceraft.sonus.web.adapter.connection.WebSocketConnection;
 import dev.minceraft.sonus.web.adapter.util.HttpErrorException;
 import dev.minceraft.sonus.web.adapter.util.HttpRequestUtil;
@@ -11,6 +12,10 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.handler.codec.http.HttpRequest;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.UUID;
 
 import static dev.minceraft.sonus.common.SonusConstants.PERMISSION_CONNECT_WEB;
 import static dev.minceraft.sonus.web.adapter.WebServer.HTTP_AGGREGATOR;
@@ -21,6 +26,8 @@ import static dev.minceraft.sonus.web.adapter.WebServer.HTTP_SOCKET_PROTOCOL;
 import static dev.minceraft.sonus.web.adapter.WebServer.HTTP_SOCKET_SHAKER;
 
 public class WebSocketHandshaker extends ChannelInboundHandlerAdapter {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("Sonus");
 
     private static final String API_TOKEN_PARAM_PREFIX = "/socket/";
 
@@ -61,12 +68,22 @@ public class WebSocketHandshaker extends ChannelInboundHandlerAdapter {
         if (!WebTokenUtil.isValidToken(token)) {
             throw new HttpErrorException(HttpResponseStatus.BAD_REQUEST);
         }
-        ISonusPlayer player = this.adapter.getSessions().consumeToken(token);
+        WebSessionManager sessions = this.adapter.getSessions();
+        ISonusPlayer player = sessions.consumeToken(token);
         if (player == null) {
             throw new HttpErrorException(HttpResponseStatus.FORBIDDEN);
         }
         if (!player.hasPermission(PERMISSION_CONNECT_WEB, true)) {
             throw new HttpErrorException(HttpResponseStatus.FORBIDDEN);
+        }
+
+        // replace existing web adapter
+        UUID playerId = player.getUniqueId();
+        if (sessions.getConnection(playerId) != null) {
+            sessions.detachConnection(playerId);
+            if (player.getAdapter() == this.adapter) {
+                player.setAdapter(null);
+            }
         }
         if (!player.setAdapter(this.adapter)) {
             throw new HttpErrorException(HttpResponseStatus.CONFLICT);
@@ -97,7 +114,7 @@ public class WebSocketHandshaker extends ChannelInboundHandlerAdapter {
         ctx.pipeline().context(HTTP_AGGREGATOR).fireChannelRead(request);
 
         // initialize player connection
-        connection.getPlayer().setVoiceActive(true);
-        connection.getAdapter().getSessions().onConnectionEstablished(connection);
+        player.setVoiceActive(true);
+        this.adapter.getSessions().onConnectionEstablished(connection);
     }
 }
