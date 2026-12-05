@@ -82,12 +82,21 @@ public class WebSessionManager {
             if (!targetPlayer.canSee(source)) {
                 continue;
             }
-            if (requireVisibility && !source.canReceive(source)) {
+            if (requireVisibility && !targetPlayer.canReceive(source)) {
                 continue;
             }
 
             targetPlayer.ensureTabListed(source);
 
+            conn.sendPacket(packet.apply(conn));
+        }
+    }
+
+    public void broadcastRemoval(Function<WebSocketConnection, AbstractWebPacket<?>> packet) {
+        for (WebSocketConnection conn : this.connections.values()) {
+            if (!conn.getPlayer().isVoiceActive()) {
+                continue;
+            }
             conn.sendPacket(packet.apply(conn));
         }
     }

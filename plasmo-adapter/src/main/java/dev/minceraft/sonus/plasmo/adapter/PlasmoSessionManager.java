@@ -40,11 +40,20 @@ public class PlasmoSessionManager {
             if (!targetPlayer.canSee(source)) {
                 continue;
             }
-            if (requireVisibility && !source.canReceive(source)) {
+            if (requireVisibility && !targetPlayer.canReceive(source)) {
                 continue;
             }
 
             targetPlayer.ensureTabListed(source);
+            conn.sendPacket(packet.apply(conn));
+        }
+    }
+
+    public void broadcastRemoval(Function<PlasmoConnection, AbstractPlasmoPacket<?>> packet) {
+        for (PlasmoConnection conn : this.usersByUniqueId.values()) {
+            if (!conn.isVoiceActive()) {
+                continue;
+            }
             conn.sendPacket(packet.apply(conn));
         }
     }

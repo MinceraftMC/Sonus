@@ -97,11 +97,20 @@ public class SvcSessionManager {
             if (!targetPlayer.canSee(source)) {
                 continue;
             }
-            if (requireVisibility && !source.canReceive(source)) {
+            if (requireVisibility && !targetPlayer.canReceive(source)) {
                 continue;
             }
 
             targetPlayer.ensureTabListed(source);
+            conn.sendPacket(packet.apply(conn));
+        }
+    }
+
+    public void broadcastRemoval(Function<SvcConnection, AbstractSvcPacket<?>> packet) {
+        for (SvcConnection conn : this.connections.values()) {
+            if (!conn.isVoiceActive()) {
+                continue;
+            }
             conn.sendPacket(packet.apply(conn));
         }
     }

@@ -46,25 +46,29 @@ public class PlasmoSonusListener implements ISonusServiceEvents {
         this.adapter.getSessionManager().removeSession(player.getUniqueId());
 
         // completely remove player
-        PlayerDisconnectPacket packet = new PlayerDisconnectPacket();
-        packet.setUniqueId(player.getUniqueId());
-        this.adapter.getSessionManager().broadcastFrom(player, packet);
+        this.adapter.getSessionManager().broadcastRemoval(connection -> {
+            PlayerDisconnectPacket packet = new PlayerDisconnectPacket();
+            packet.setUniqueId(player.getUniqueId(connection.getPlayer()));
+            return packet;
+        });
     }
 
     @Override
     public void onPlayerStateUpdate(ISonusPlayer player, boolean globalUpdate) {
-        this.adapter.getSessionManager().broadcastFrom(player, !globalUpdate, connection -> {
-            if (player.isConnected()) {
-                PlayerInfoUpdatePacket packet = new PlayerInfoUpdatePacket();
-                packet.setPlayerInfo(this.adapter.getSessionManager().buildPlayerInfo(connection.getPlayer(), player));
-
-                return packet;
-            } else {
+        PlasmoSessionManager sessionManager = this.adapter.getSessionManager();
+        if (!player.isConnected() || (!player.isVoiceActive() && player.getPrimaryRoom() == null)) {
+            // player isn't (or is no longer) part of the voice player list
+            sessionManager.broadcastRemoval(connection -> {
                 PlayerDisconnectPacket packet = new PlayerDisconnectPacket();
-                packet.setUniqueId(player.getUniqueId());
-
+                packet.setUniqueId(player.getUniqueId(connection.getPlayer()));
                 return packet;
-            }
+            });
+            return;
+        }
+        sessionManager.broadcastFrom(player, !globalUpdate, connection -> {
+            PlayerInfoUpdatePacket packet = new PlayerInfoUpdatePacket();
+            packet.setPlayerInfo(sessionManager.buildPlayerInfo(connection.getPlayer(), player));
+            return packet;
         });
     }
 
@@ -72,7 +76,7 @@ public class PlasmoSonusListener implements ISonusServiceEvents {
     public void onPlayerNickUpdate(ISonusPlayer player, UUID previousNick) {
         PlayerDisconnectPacket packet = new PlayerDisconnectPacket();
         packet.setUniqueId(previousNick);
-        this.adapter.getSessionManager().broadcastFrom(player, false, __ -> packet);
+        this.adapter.getSessionManager().broadcastRemoval(__ -> packet);
 
         this.onPlayerStateUpdate(player, true);
     }
@@ -159,11 +163,11 @@ public class PlasmoSonusListener implements ISonusServiceEvents {
         }
         if (state.isFullyHidden()) {
             PlayerDisconnectPacket packet = new PlayerDisconnectPacket();
-            packet.setUniqueId(target.getUniqueId());
+            packet.setUniqueId(target.getUniqueId(player));
             connection.sendPacket(packet);
         } else if (player.canReceive(target)) {
             PlayerInfoUpdatePacket packet = new PlayerInfoUpdatePacket();
-            VoicePlayerInfo plasmoState = this.adapter.getSessionManager().buildPlayerInfo(player, connection.getPlayer());
+            VoicePlayerInfo plasmoState = this.adapter.getSessionManager().buildPlayerInfo(player, target);
             packet.setPlayerInfo(plasmoState);
 
             connection.sendPacket(packet);

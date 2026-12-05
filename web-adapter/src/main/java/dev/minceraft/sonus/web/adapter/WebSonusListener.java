@@ -35,24 +35,28 @@ public class WebSonusListener implements ISonusServiceEvents {
 
     @Override
     public void onPlayerDisconnect(ISonusPlayer player) {
-        this.adapter.getSessions().removeSession(player.getUniqueId());
-        this.adapter.getSessions().broadcastFrom(player, new StateRemovePacket(player.getUniqueId()));
+        WebSessionManager sessions = this.adapter.getSessions();
+        sessions.removeSession(player.getUniqueId());
+        sessions.broadcastRemoval(connection ->
+                new StateRemovePacket(player.getUniqueId(connection.getPlayer())));
     }
 
     @Override
     public void onPlayerStateUpdate(ISonusPlayer player, boolean globalUpdate) {
-        this.adapter.getSessions().broadcastFrom(player, !globalUpdate, connection -> {
-            if (player.isConnected()) {
-                return new StateUpdatePacket(SonusWebPlayerState.fromState(player, connection.getPlayer()));
-            } else {
-                return new StateRemovePacket(player.getUniqueId(connection.getPlayer()));
-            }
-        });
+        WebSessionManager sessions = this.adapter.getSessions();
+        if (!player.isConnected() || (!player.isVoiceActive() && player.getPrimaryRoom() == null)) {
+            sessions.broadcastRemoval(connection ->
+                    new StateRemovePacket(player.getUniqueId(connection.getPlayer())));
+            return;
+        }
+
+        sessions.broadcastFrom(player, !globalUpdate, connection ->
+                new StateUpdatePacket(SonusWebPlayerState.fromState(player, connection.getPlayer())));
     }
 
     @Override
     public void onPlayerNickUpdate(ISonusPlayer player, UUID previousNick) {
-        this.adapter.getSessions().broadcastFrom(player, false, __ ->
+        this.adapter.getSessions().broadcastRemoval(__ ->
                 new StateRemovePacket(previousNick));
 
         this.onPlayerStateUpdate(player, true);
@@ -84,7 +88,7 @@ public class WebSonusListener implements ISonusServiceEvents {
         }
         if (state.isFullyHidden()) {
             StateRemovePacket packet = new StateRemovePacket();
-            packet.setPlayerId(target.getUniqueId());
+            packet.setPlayerId(target.getUniqueId(player));
             connection.sendPacket(packet);
         } else if (player.canReceive(target)) {
             StateUpdatePacket packet = new StateUpdatePacket();

@@ -120,6 +120,7 @@ public final class PlayerManager implements IPlayerManager {
             return;
         }
         player.clearStates(); // reset player states on server switch
+        player.setPosition(null);
         player.setTeam(null);
 
         // skip broadcasting packets if player isn't conected

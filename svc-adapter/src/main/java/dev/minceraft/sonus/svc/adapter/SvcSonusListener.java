@@ -41,26 +41,29 @@ public class SvcSonusListener implements ISonusServiceEvents {
         // remove backend-specific session
         this.adapter.getSessions().removeSession(player.getUniqueId());
         // completely remove player
-        RemovePlayerStatePacket packet = new RemovePlayerStatePacket();
-        packet.setPlayerId(player.getUniqueId());
-        this.adapter.getSessions().broadcastFrom(player, packet);
+        this.adapter.getSessions().broadcastRemoval(connection -> {
+            RemovePlayerStatePacket packet = new RemovePlayerStatePacket();
+            packet.setPlayerId(player.getUniqueId(connection.getPlayer()));
+            return packet;
+        });
     }
 
     @Override
     public void onPlayerStateUpdate(ISonusPlayer player, boolean globalUpdate) {
-        if (!player.isVoiceActive() || !player.isConnected()) {
+        SvcSessionManager sessions = this.adapter.getSessions();
+        if (!player.isConnected() || (!player.isVoiceActive() && player.getPrimaryRoom() == null)) {
             // if the player isn't connected and not in a primary room,
             // remove the state; if the player is in a primary room, still send state updates,
             // as the player would appear to be removed from the current primary room otherwise
-            if (player.getPrimaryRoom() == null || !player.isConnected()) {
+            sessions.broadcastRemoval(connection -> {
                 RemovePlayerStatePacket packet = new RemovePlayerStatePacket();
-                packet.setPlayerId(player.getUniqueId());
-                this.adapter.getSessions().broadcastFrom(player, packet);
-                return;
-            }
+                packet.setPlayerId(player.getUniqueId(connection.getPlayer()));
+                return packet;
+            });
+            return;
         }
         // broadcast state update from the player
-        this.adapter.getSessions().broadcastFrom(player, !globalUpdate, connection -> {
+        sessions.broadcastFrom(player, !globalUpdate, connection -> {
             PlayerStateSvcPacket packet = new PlayerStateSvcPacket();
             packet.setState(this.adapter.getSessions().buildPlayerState(connection.getPlayer(), player));
 
@@ -90,7 +93,7 @@ public class SvcSonusListener implements ISonusServiceEvents {
     public void onPlayerNickUpdate(ISonusPlayer player, UUID previousNick) {
         RemovePlayerStatePacket packet = new RemovePlayerStatePacket();
         packet.setPlayerId(previousNick);
-        this.adapter.getSessions().broadcastFrom(player, false, __ -> packet);
+        this.adapter.getSessions().broadcastRemoval(__ -> packet);
 
         this.onPlayerStateUpdate(player, true);
     }
@@ -121,7 +124,7 @@ public class SvcSonusListener implements ISonusServiceEvents {
         }
         if (state.isFullyHidden()) {
             RemovePlayerStatePacket packet = new RemovePlayerStatePacket();
-            packet.setPlayerId(target.getUniqueId());
+            packet.setPlayerId(target.getUniqueId(player));
             connection.sendPacket(packet);
         } else if (player.canReceive(target)) {
             SvcPlayerState svcState = this.adapter.getSessions().buildPlayerState(connection.getPlayer(), target);
